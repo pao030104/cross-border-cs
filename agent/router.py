@@ -2,6 +2,8 @@
 
 import json
 import time
+from collections.abc import AsyncGenerator
+
 import httpx
 
 from config import (
@@ -192,6 +194,180 @@ async def chat(
     reply = reply.encode("utf-8", errors="replace").decode("utf-8")
 
     return _build_result(reply, lang, lang_name, latency, rag_sources, tool_results if tool_calls else None)
+
+
+# ─── V4+ SSE 流式版 ──────────────────────────────────
+
+
+async def chat_stream(
+    user_message: str,
+    history: list[dict] | None = None,
+    use_rag: bool = True,
+) -> AsyncGenerator[dict, None]:
+    """SSE 流式版 chat — 逐 token 产出事件
+
+    事件类型:
+        {"type": "rag_sources", "data": [...]}
+        {"type": "tool_call",   "data": {"tool_name": "...", "result": "..."}}
+        {"type": "token",       "data": "文本片段"}
+        {"type": "metadata",    "data": {"language": "...", "language_name": "...", "latency_ms": N}}
+        {"type": "done"}
+        {"type": "error",       "data": "错误信息"}
+    """
+    lang = detect_language(user_message)
+    lang_name = language_name(lang)
+    total_latency = 0
+    start_total = time.monotonic()
+
+    # ── RAG ───────────────────────────────────────────
+    rag_sources = []
+    if use_rag:
+        rag_sources = kb_search(user_message)
+        if rag_sources:
+            yield {"type": "rag_sources", "data": rag_sources}
+
+    # ── 构建 Prompt ──────────────────────────────────
+    system_content = SYSTEM_PROMPT
+    if rag_sources:
+        context_parts = []
+        for i, src in enumerate(rag_sources, 1):
+            context_parts.append(f"[{i}] {src['title']}：{src['content']}")
+        context = "\n\n".join(context_parts)
+        system_content += (
+            "\n\n## 以下是从知识库中检索到的相关规则，请参考这些规则回答：\n\n"
+            f"{context}"
+        )
+
+    messages = [{"role": "system", "content": system_content}]
+    if history:
+        messages.extend(history)
+    messages.append({"role": "user", "content": user_message})
+
+    url = f"{API_BASE_URL.rstrip('/')}/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {API_KEY}",
+        "Content-Type": "application/json",
+    }
+    tools = get_tool_schemas() if use_rag else None
+
+    # ── 第一轮：非流式 + tools，判断是否需要工具调用 ────
+    payload = {
+        "model": API_MODEL,
+        "messages": messages,
+        "temperature": TEMPERATURE,
+        "max_tokens": MAX_TOKENS,
+    }
+    if tools:
+        payload["tools"] = tools
+
+    start = time.monotonic()
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS) as client:
+            resp = await client.post(url, headers=headers, json=payload)
+            resp.raise_for_status()
+            data = resp.json()
+    except httpx.TimeoutException:
+        yield {"type": "error", "data": "请求超时，请稍后再试。"}
+        yield {"type": "done"}
+        return
+    except Exception as e:
+        yield {"type": "error", "data": f"连接失败: {type(e).__name__}"}
+        yield {"type": "done"}
+        return
+
+    total_latency += int((time.monotonic() - start) * 1000)
+    message = data["choices"][0]["message"]
+    tool_calls = message.get("tool_calls")
+
+    # ── 处理工具调用 ──────────────────────────────────
+    if tool_calls:
+        messages.append({
+            "role": "assistant",
+            "content": message.get("content") or None,
+            "tool_calls": [
+                {"id": tc["id"], "type": "function",
+                 "function": {"name": tc["function"]["name"],
+                              "arguments": tc["function"]["arguments"]}}
+                for tc in tool_calls
+            ],
+        })
+
+        for tc in tool_calls:
+            tool_name = tc["function"]["name"]
+            try:
+                tool_args = json.loads(tc["function"]["arguments"])
+            except json.JSONDecodeError:
+                tool_args = {}
+
+            tool_result = await execute_tool(tool_name, tool_args)
+            yield {"type": "tool_call", "data": {"tool_name": tool_name, "result": tool_result}}
+
+            messages.append({
+                "role": "tool",
+                "tool_call_id": tc["id"],
+                "content": tool_result,
+            })
+
+        # 第二轮调用前重置 payload 的 messages
+        payload["messages"] = messages
+        start2 = time.monotonic()
+    else:
+        start2 = time.monotonic()
+
+    # ── 第二轮：流式输出最终回复 ──────────────────────
+    stream_payload = {
+        "model": API_MODEL,
+        "messages": messages,
+        "temperature": TEMPERATURE,
+        "max_tokens": MAX_TOKENS,
+        "stream": True,
+    }
+    if tools and tool_calls:
+        stream_payload["tools"] = tools
+
+    collected_tokens: list[str] = []
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS) as client:
+            async with client.stream("POST", url, headers=headers, json=stream_payload) as resp:
+                resp.raise_for_status()
+                async for line in resp.aiter_lines():
+                    if not line.startswith("data: "):
+                        continue
+                    chunk_str = line[6:]
+                    if chunk_str.strip() == "[DONE]":
+                        break
+                    try:
+                        chunk = json.loads(chunk_str)
+                    except json.JSONDecodeError:
+                        continue
+
+                    delta = (chunk.get("choices") or [{}])[0].get("delta", {})
+                    content = delta.get("content", "")
+                    if content:
+                        collected_tokens.append(content)
+                        yield {"type": "token", "data": content}
+
+    except httpx.TimeoutException:
+        yield {"type": "error", "data": "生成回复超时，请重试。"}
+        yield {"type": "done"}
+        return
+    except Exception as e:
+        yield {"type": "error", "data": f"生成回复失败: {type(e).__name__}"}
+        yield {"type": "done"}
+        return
+
+    total_latency += int((time.monotonic() - start2) * 1000)
+
+    # ── 清理无效字符并产出元信息 ─────────────────────
+    full_reply = "".join(collected_tokens)
+    full_reply = full_reply.encode("utf-8", errors="replace").decode("utf-8")
+
+    yield {"type": "metadata", "data": {
+        "language": lang,
+        "language_name": lang_name,
+        "latency_ms": total_latency,
+    }}
+    yield {"type": "done"}
 
 
 def _build_result(

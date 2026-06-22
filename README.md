@@ -12,8 +12,11 @@
 # 安装依赖
 pip install -r requirements.txt
 
-# 启动服务
+# 启动 Web 服务（V4 默认）
 python main.py
+
+# CLI 模式（兼容 V3）
+python main.py --cli
 ```
 
 ---
@@ -30,19 +33,22 @@ python main.py
 
 ---
 
-## 当前版本：V3 ✅
+## 当前版本：V4 ✅
 
-**V3 核心能力**：工具调用，Agent 可查订单/物流/退款规则。
-- ✅ Function Calling 架构（OpenAI 兼容格式）
-- ✅ `get_order_status` — 查订单状态（Mock）
-- ✅ `get_tracking_info` — 查物流轨迹（Mock）
-- ✅ `get_refund_policy` — 查退款政策（按场景）
-- ✅ LLM 自主决策是否调用工具 + 多轮调用
-- ✅ CLI 展示工具调用信息
-- ✅ Mock 数据可独立扩展（增删改无需改代码）
+**V4 核心能力**：Web 聊天界面，告别 CLI。
+- ✅ FastAPI + SSE 流式输出，逐字显示回复
+- ✅ 多语言聊天气泡 UI（用户右 / AI 左）
+- ✅ 前端展示 RAG 知识来源 + 工具调用信息
+- ✅ Markdown 回复渲染（marked.js CDN）
+- ✅ 历史会话管理 + 新会话
+- ✅ 复制回复、自动滚底、响应式设计
+- ✅ `python main.py --cli` 保留 CLI 模式
 
 ```
-python main.py                        # 启动对话（自动启用 RAG + 工具）
+python main.py                        # 启动 Web 服务 → http://localhost:8000
+python main.py --cli                  # CLI 模式（自动启用 RAG + 工具）
+python main.py --port 8080            # 自定义端口
+python main.py --reload               # 开发热重载
 python scripts/seed_data.py           # 生成/刷新 Mock 订单数据
 python scripts/build_knowledge_base.py # 重新构建知识库
 ```
@@ -56,8 +62,8 @@ python scripts/build_knowledge_base.py # 重新构建知识库
 | V0 | 可行性验证（直接对话测 LLM 多语言能力） | ✅ |
 | V1 | 命令行多语言问答原型 | ✅ |
 | V2 | +RAG 知识库（ChromaDB 检索） | ✅ |
-| V3 | +工具调用（Mock 查订单/物流/退款） | ✅ 当前 |
-| V4 | +前端聊天界面（SSE 流式输出） | ◻️ |
+| V3 | +工具调用（Mock 查订单/物流/退款） | ✅ |
+| V4 | +前端聊天界面（SSE 流式输出） | ✅ 当前 |
 | V5 | +生产级完善（转人工、评估看板、真实 API） | ◻️ |
 
 ---
@@ -123,42 +129,49 @@ cross-border-cs/
 
 ---
 
-## 架构图（V3 当前）
+## 架构图（V4 当前）
 
 ```
-┌───────────────────────────────────────┐
-│          CLI (main.py)                 │
-│  while True: input() → print()       │
-└────────────┬──────────────────────────┘
-             │
-             ▼
-┌───────────────────────────────────────┐
-│      agent/router.py                  │
-│  1. detect_language()                 │
-│  2. RAG 检索 ChromaDB（Top-3）        │
-│  3. 调 LLM（含 tools 定义）           │
-│  4. 检测 tool_calls → 执行工具        │
-│  5. 第二轮调 LLM 生成最终回复         │
-│  6. return reply                      │
-└──────┬───────────────────────┬────────┘
-       │                       │
-       ▼                       ▼
+┌─────────────────────────────────────────┐
+│       浏览器 (chat.html)                │
+│  聊天气泡 UI + SSE 流式渲染             │
+└──────────────┬──────────────────────────┘
+               │  POST /chat (SSE)
+               ▼
+┌─────────────────────────────────────────┐
+│     FastAPI (main.py)                   │
+│  SSE EventSourceResponse                │
+│  事件: rag_sources → tool_call → token  │
+│        → metadata → done                │
+└──────────────┬──────────────────────────┘
+               │
+               ▼
+┌─────────────────────────────────────────┐
+│      agent/router.py                    │
+│  1. detect_language()                   │
+│  2. RAG 检索 ChromaDB（Top-3）          │
+│  3. 首次 LLM 调用（非流式，检查 tools） │
+│  4. 有 tool_calls → 执行工具            │
+│  5. 二次 LLM 调用（stream=True）         │
+│  6. 逐 token yield 给 SSE               │
+└──────┬──────────────────────┬───────────┘
+       │                      │
+       ▼                      ▼
 ┌──────────────┐   ┌──────────────────────┐
 │  ChromaDB    │   │   agent/tools/*      │
-│  知识库向量   │   │  order_tool.py      │
-│  52 条规则   │   │  tracking_tool.py   │
-└──────────────┘   │  refund_tool.py      │
-                    └──────────────────────┘
-       │                       │
-       └───────┬───────────────┘
-               ▼
-┌───────────────────────────────────────┐
-│   LLM (Agnes AI)                      │
-│   SYSTEM_PROMPT + RAG 上下文 + 工具结果│
-└───────────────────────────────────────┘
+│  知识库向量   │   │  order/tracking/    │
+│  52 条规则   │   │  refund (Mock)       │
+└──────────────┘   └──────────────────────┘
+       │                      │
+       └──────┬───────────────┘
+              ▼
+┌─────────────────────────────────────────┐
+│   LLM (Agnes AI)                        │
+│   SYSTEM_PROMPT + RAG 上下文 + 工具结果 │
+└─────────────────────────────────────────┘
 ```
 
-> 架构分三层：RAG 知识层、工具调用层、LLM 推理层。LLM 自主决策是否需要调用工具获取实时数据。
+> 四层架构：前端 → API 服务 → Agent 路由 → LLM。V4 新增 SSE 流式层，逐字推送回复到浏览器。
 
 ---
 
@@ -190,8 +203,8 @@ cross-border-cs/
 V0:  项目初始化，目录骨架
 V1:  新增 agent/router.py, core/language.py, core/storage.py, main.py, config.py
 V2:  新增 core/embedder.py, core/retriever.py, core/knowledge_base.py, data/knowledge_base.json
-V3:  新增 agent/tools/*, scripts/seed_data.py, data/mock_*.json ← 当前
-V4:  新增 main.py, templates/chat.html
+V3:  新增 agent/tools/*, scripts/seed_data.py, data/mock_*.json
+V4:  main.py 重构为 FastAPI → 新增 templates/chat.html, agent/router.py 新增 chat_stream ← 当前
 V5:  新增 scripts/build_knowledge_base.py, docs/
 ```
 
@@ -204,7 +217,7 @@ V5:  新增 scripts/build_knowledge_base.py, docs/
 | 1 | 不引入 LangChain | 项目规模小，asyncio 编排足够 |
 | 2 | ChromaDB 而非 Pinecone | 零运维，文件级存储 |
 | 3 | 工具调用先 Mock | 业务逻辑先跑通，API 对接是纯配置 |
-| 4 | SSE 而非 WebSocket | 更简单，单向推送足够 |
+| 4 | SSE 而非 WebSocket | 更简单，单向推送足够；StreamingResponse 而非 sse_starlette 以减少依赖 |
 | 5 | 直连 Agnes AI 而非走 CC Switch | CC Switch 会注入 Codex 系统提示，覆盖客服 Prompt |
 
 ---

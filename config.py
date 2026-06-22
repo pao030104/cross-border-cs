@@ -18,6 +18,10 @@ TEMPERATURE = 0.3           # 客服场景稍偏低，减少幻觉
 MAX_TOKENS = 1024           # 回复不要太长
 TIMEOUT_SECONDS = 60
 
+# ─── 服务器 ──────────────────────────────────────────────
+SERVER_HOST = "0.0.0.0"
+SERVER_PORT = 8000
+
 # ─── 路径 ────────────────────────────────────────────────
 CONVERSATIONS_DIR = "data/conversations"
 CHROMA_DIR = "data/chromadb"
