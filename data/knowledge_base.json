@@ -1,0 +1,366 @@
+[
+  {
+    "id": "return-001",
+    "category": "return",
+    "language": "zh",
+    "title": "7天无理由退货",
+    "content": "买家自签收次日起7天内，商品保持原包装、未使用、吊牌完好，可申请无理由退货。非质量问题的退货，运费由买家承担。"
+  },
+  {
+    "id": "return-002",
+    "category": "return",
+    "language": "zh",
+    "title": "质量问题退货",
+    "content": "商品存在破损、功能故障、与描述严重不符等质量问题，买家可在签收后15天内申请退货退款，运费由卖家承担。"
+  },
+  {
+    "id": "return-003",
+    "category": "return",
+    "language": "zh",
+    "title": "换货流程",
+    "content": "换货需先退回原商品，仓库确认收货后3-5个工作日内发出新商品。非质量问题的换货，往返运费由买家承担。"
+  },
+  {
+    "id": "return-004",
+    "category": "return",
+    "language": "zh",
+    "title": "退货地址",
+    "content": "退货地址根据买家所在国家/地区分配，通常为当地仓库地址以降低运费。请通过系统申请退货以获取正确地址，不要自行寄送到其他地址。"
+  },
+  {
+    "id": "return-005",
+    "category": "return",
+    "language": "zh",
+    "title": "退货时效要求",
+    "content": "买家获得退货批准后，需在7天内将商品寄出并提供物流单号。超过7天未寄出，退货申请将自动关闭。"
+  },
+  {
+    "id": "shipping-001",
+    "category": "shipping",
+    "language": "zh",
+    "title": "国际运输时间",
+    "content": "国际快递标准运输时间为10-15个工作日。具体时效取决于目的国海关清关速度、当地物流效率等因素。"
+  },
+  {
+    "id": "shipping-002",
+    "category": "shipping",
+    "language": "zh",
+    "title": "海关清关",
+    "content": "包裹到达目的国后需经过海关清关，通常需要3-7个工作日。部分国家可能需要收件人提供身份信息或支付进口关税。海关延误不在卖家控制范围内。"
+  },
+  {
+    "id": "shipping-003",
+    "category": "shipping",
+    "language": "zh",
+    "title": "物流跟踪信息不更新",
+    "content": "物流信息超过5个工作日未更新，可能是包裹在跨国运输途中、海关查验中或当地物流商未及时扫描。超过15个工作日无更新可申请启动包裹调查。"
+  },
+  {
+    "id": "shipping-004",
+    "category": "shipping",
+    "language": "zh",
+    "title": "包裹调查流程",
+    "content": "物流超过15个工作日无更新，可启动包裹调查。调查需提供订单号、物流单号。调查周期为7-15个工作日，若确认丢失将安排补发或全额退款。"
+  },
+  {
+    "id": "shipping-005",
+    "category": "shipping",
+    "language": "zh",
+    "title": "关税和税费",
+    "content": "国际订单的进口关税、增值税等税费由买家承担。具体税率取决于目的国海关政策和商品类别。建议买家提前了解本国进口税收政策。"
+  },
+  {
+    "id": "refund-001",
+    "category": "refund",
+    "language": "zh",
+    "title": "退款处理时间",
+    "content": "仓库确认收到退货后，退款在3-5个工作日内原路返回至买家支付账户。到账时间因支付方式不同：信用卡3-5天，PayPal即时到账，银行转账5-7天。"
+  },
+  {
+    "id": "refund-002",
+    "category": "refund",
+    "language": "zh",
+    "title": "未发货订单取消退款",
+    "content": "订单未发货前可随时取消并全额退款。取消后退款在24小时内处理。"
+  },
+  {
+    "id": "refund-003",
+    "category": "refund",
+    "language": "zh",
+    "title": "已发货订单取消",
+    "content": "订单已发货但买家要求取消，需尝试拦截物流。拦截成功后退款（可能扣除拦截费用），拦截不成功则需买家收到货后申请退货退款。"
+  },
+  {
+    "id": "refund-004",
+    "category": "refund",
+    "language": "zh",
+    "title": "部分退款",
+    "content": "对于商品存在轻微瑕疵但不影响使用的情况，可与买家协商部分退款作为补偿，无需退货。部分退款金额通常为商品金额的10%-50%。"
+  },
+  {
+    "id": "refund-005",
+    "category": "refund",
+    "language": "zh",
+    "title": "退款到账查询",
+    "content": "退款处理完成后，到账时间取决于支付渠道。如超过承诺时间未到账，请提供退款凭证截图，客服将协助跟进支付平台。"
+  },
+  {
+    "id": "complaint-001",
+    "category": "complaint",
+    "language": "zh",
+    "title": "商品破损处理",
+    "content": "买家收到破损商品，请提供破损照片和订单号。核实后提供三种方案：全额退款（含运费）、补发同款商品、或部分退款作为补偿。卖家承担所有费用。"
+  },
+  {
+    "id": "complaint-002",
+    "category": "complaint",
+    "language": "zh",
+    "title": "发错商品处理",
+    "content": "买家收到非订购商品，请提供收到的商品照片和订单号。核实后安排补发正确商品或全额退款，错误商品无需寄回。"
+  },
+  {
+    "id": "complaint-003",
+    "category": "complaint",
+    "language": "zh",
+    "title": "与描述不符处理",
+    "content": "买家认为商品与页面描述不符，请提供差异说明和对比照片。核实后支持退货退款（卖家承担运费）或部分退款补偿。"
+  },
+  {
+    "id": "complaint-004",
+    "category": "complaint",
+    "language": "zh",
+    "title": "商品缺件处理",
+    "content": "买家收到的包裹缺少配件或部分商品，请提供包裹内容照片和运单信息。核实后补发缺失配件或退还缺失部分对应金额。"
+  },
+  {
+    "id": "complaint-005",
+    "category": "complaint",
+    "language": "zh",
+    "title": "投诉升级流程",
+    "content": "买家对处理结果不满意，可申请升级至高级客服处理。高级客服将在24-48小时内介入，给出最终解决方案。"
+  },
+  {
+    "id": "shipping-006",
+    "category": "shipping",
+    "language": "zh",
+    "title": "配送地址修改",
+    "content": "订单未发货前可在系统中修改配送地址。如已发货需联系物流商尝试转寄，可能产生额外费用。建议下单时仔细核对地址。"
+  },
+  {
+    "id": "return-006",
+    "category": "return",
+    "language": "zh",
+    "title": "退货商品检查标准",
+    "content": "退回商品需保持完好：未使用、未洗涤、无异味、无损坏、吊牌齐全。不符合条件的退货可能会被拒收或扣除部分退款。"
+  },
+  {
+    "id": "refund-006",
+    "category": "refund",
+    "language": "zh",
+    "title": "退款金额计算",
+    "content": "全额退款包含商品金额和运费。部分退款按商品实际价值比例计算。优惠券和折扣按比例分摊到每个商品，退款时按实际支付金额退还。"
+  },
+  {
+    "id": "general-001",
+    "category": "general",
+    "language": "zh",
+    "title": "客服工作时间",
+    "content": "在线客服工作时间为周一至周日 9:00-22:00（北京时间）。非工作时间留言将在下一个工作日优先处理。"
+  },
+  {
+    "id": "general-002",
+    "category": "general",
+    "language": "zh",
+    "title": "订单号格式",
+    "content": "订单号通常以ORD开头，后跟数字，如ORD-12345。请提供完整订单号以便快速查询。"
+  },
+  {
+    "id": "general-003",
+    "category": "general",
+    "language": "zh",
+    "title": "转人工流程",
+    "content": "AI客服无法解决的问题，可输入'转人工'或'人工客服'，系统将自动分配人工客服处理。人工客服响应时间约5-15分钟。"
+  },
+  {
+    "id": "general-004",
+    "category": "general",
+    "language": "zh",
+    "title": "客户信息保密",
+    "content": "客服不会索要买家密码、银行卡号等敏感信息。任何要求提供密码或验证码的行为均为诈骗，请勿提供。"
+  },
+  {
+    "id": "return-007",
+    "category": "return",
+    "language": "zh",
+    "title": "退货退款申请方式",
+    "content": "买家可在订单详情页面点击'申请退货'按提示操作。也可联系在线客服，提供订单号和退货原因，客服协助创建退货申请。"
+  },
+  {
+    "id": "shipping-007",
+    "category": "shipping",
+    "language": "zh",
+    "title": "包裹被退回发件人",
+    "content": "包裹因地址错误、收件人拒收、长期未取件等原因被退回。退回后可根据买家要求重新发货（需重新支付运费）或办理退款。"
+  },
+  {
+    "id": "shipping-008",
+    "category": "shipping",
+    "language": "zh",
+    "title": "部分收货",
+    "content": "同一个订单分多个包裹发出时，买家可能先收到部分商品。属正常现象，剩余包裹会在1-5个工作日内陆续送达。"
+  },
+  {
+    "id": "shipping-009",
+    "category": "shipping",
+    "language": "zh",
+    "title": "签收确认",
+    "content": "包裹显示已签收但买家未收到，请先确认：1）是否有家人/同事代签 2）是否放在快递柜/代收点 3）核对签收人姓名。确认未收到请联系客服启动调查。"
+  },
+  {
+    "id": "complaint-006",
+    "category": "complaint",
+    "language": "zh",
+    "title": "商品颜色/尺寸误差",
+    "content": "因显示器差异，商品实际颜色可能与图片略有不同，属正常范围。尺寸误差在1-3厘米内为行业标准。如超出正常范围，按质量问题处理。"
+  },
+  {
+    "id": "return-008",
+    "category": "return",
+    "language": "zh",
+    "title": "特殊商品退货政策",
+    "content": "内衣裤、泳装、定制商品、个人卫生用品等特殊类别，除非质量问题，不接受退货。购买前请仔细确认尺码和规格。"
+  },
+  {
+    "id": "return-009",
+    "category": "return",
+    "language": "zh",
+    "title": "退货物流选择",
+    "content": "退货可使用当地任意物流公司寄回。建议选择可追踪的物流服务并保留运单号。质量问题退货建议使用卖家提供的退货标签。"
+  },
+  {
+    "id": "refund-007",
+    "category": "refund",
+    "language": "zh",
+    "title": "优惠券退款处理",
+    "content": "使用优惠券的订单退款时，优惠券金额按比例分摊。退款完成后，已使用的优惠券不予退还。"
+  },
+  {
+    "id": "general-005",
+    "category": "general",
+    "language": "zh",
+    "title": "评价和反馈",
+    "content": "欢迎买家对购物体验进行评价。如对商品或服务满意，请给五星好评。如有不满意之处，建议先联系客服解决，避免误会性差评。"
+  },
+  {
+    "id": "general-006",
+    "category": "general",
+    "language": "zh",
+    "title": "价格保护政策",
+    "content": "部分商品享有7天价格保护，购买后7天内如商品降价，可申请退还差价。具体是否享受价格保护请查看商品页面说明。"
+  },
+  {
+    "id": "return-010",
+    "category": "return",
+    "language": "zh",
+    "title": "退货退款状态查询",
+    "content": "买家可在订单详情页查看退货退款进度：退货申请审核中→退货地址已发送→退货包裹运输中→仓库已签收→质检中→退款已处理。"
+  },
+  {
+    "id": "refund-008",
+    "category": "refund",
+    "language": "zh",
+    "title": "退款货币和汇率",
+    "content": "跨境交易退款按原支付货币退还。汇率波动导致的差额由支付平台按退款当日汇率结算，与卖家无关。"
+  },
+  {
+    "id": "general-007",
+    "category": "general",
+    "language": "zh",
+    "title": "会员等级权益",
+    "content": "会员等级根据累计消费金额划分，等级越高享受权益越多：高级会员享专属客服、延长退货期至30天、免费退货等。"
+  },
+  {
+    "id": "general-008",
+    "category": "general",
+    "language": "zh",
+    "title": "多语言客服支持",
+    "content": "本平台支持中、英、西、日、韩、法、德、葡、阿、俄、越、泰等多种语言的客服服务。买家可用母语直接咨询，系统自动识别并分配对应语言客服。"
+  },
+  {
+    "id": "shipping-010",
+    "category": "shipping",
+    "language": "zh",
+    "title": "快递选择",
+    "content": "根据目的国和商品类型提供多种快递选项：标准快递（10-15工作日）、优先快递（5-8工作日）、经济快递（15-25工作日）。运费和时效成正比。"
+  },
+  {
+    "id": "general-009",
+    "category": "general",
+    "language": "zh",
+    "title": "账号安全管理",
+    "content": "建议买家定期修改密码，开启双重验证。如发现账号异常登录或未经授权的交易，请立即联系客服冻结账号。"
+  },
+  {
+    "id": "return-011",
+    "category": "return",
+    "language": "zh",
+    "title": "退款方式选择",
+    "content": "退款默认原路返回。也可选择退至平台钱包余额（即时到账，可用于下次购物）。如需变更退款方式，请在申请退款时备注。"
+  },
+  {
+    "id": "complaint-007",
+    "category": "complaint",
+    "language": "zh",
+    "title": "恶意投诉处理",
+    "content": "对于明显恶意投诉（如多次无理由退货、虚假破损声明等），平台保留拒绝退款权利并可能限制该账号的购买权限。"
+  },
+  {
+    "id": "return-012",
+    "category": "return",
+    "language": "zh",
+    "title": "退货包装要求",
+    "content": "退货商品需妥善包装，使用原包装或同等保护强度的包装材料。因包装不当导致运输途中损坏的，可能影响退款金额。"
+  },
+  {
+    "id": "shipping-011",
+    "category": "shipping",
+    "language": "zh",
+    "title": "偏远地区配送",
+    "content": "偏远地区（如海岛、山区等）配送时间可能延长3-7个工作日。部分偏远地区可能需额外收取附加运费，下单时系统会提示。"
+  },
+  {
+    "id": "complaint-008",
+    "category": "complaint",
+    "language": "zh",
+    "title": "商品保质期问题",
+    "content": "食品/美妆等有保质期的商品，发货时剩余保质期不少于总保质期的2/3。如收到的商品临期或过期，请提供照片，核实后安排退款或补发。"
+  },
+  {
+    "id": "general-010",
+    "category": "general",
+    "language": "zh",
+    "title": "数据隐私保护",
+    "content": "平台严格遵守个人信息保护法规，不会将买家信息用于售后处理之外的用途。买家有权要求删除个人数据，需通过书面申请联系数据保护部门。"
+  },
+  {
+    "id": "return-013",
+    "category": "return",
+    "language": "zh",
+    "title": "赠品退货处理",
+    "content": "订单包含赠品时，全额退货需连同赠品一并退回。赠品缺失或已使用，将从退款中扣除赠品价值。"
+  },
+  {
+    "id": "shipping-012",
+    "category": "shipping",
+    "language": "zh",
+    "title": "节假日物流延迟",
+    "content": "目的国节假日期间（如圣诞节、新年、黑五等），物流时效可能延长3-7个工作日。建议买家提前下单以避免节日影响。"
+  },
+  {
+    "id": "general-011",
+    "category": "general",
+    "language": "zh",
+    "title": "客服投诉渠道",
+    "content": "如对客服服务不满意，可通过以下渠道投诉：1）在线投诉表单 2）客服邮箱 support@example.com 3）投诉热线。投诉将在48小时内回复。"
+  }
+]

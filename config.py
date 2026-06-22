@@ -20,6 +20,8 @@ TIMEOUT_SECONDS = 60
 
 # ─── 路径 ────────────────────────────────────────────────
 CONVERSATIONS_DIR = "data/conversations"
+CHROMA_DIR = "data/chromadb"
+KNOWLEDGE_BASE_FILE = "data/knowledge_base.json"
 
 # ─── 售后规则（V1 硬编码在 Prompt 中） ────────────────────
 SYSTEM_PROMPT = """你是一个跨境电商售后客服助手，专门帮助卖家处理海外买家的售后问题。

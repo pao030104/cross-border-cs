@@ -152,7 +152,7 @@ def main():
 
         print(f"  🤖  ", end="", flush=True)
 
-        result = chat_sync(user_input, openai_history)
+        result = chat_sync(user_input, openai_history, use_rag=True)
 
         reply = result["reply"]
         lang = result["language"]
@@ -161,6 +161,13 @@ def main():
 
         # 显示回复
         print(f"{reply}")
+
+        # 显示 RAG 来源
+        rag = result.get("rag_sources")
+        if rag:
+            sources = "  📚 参考: " + " | ".join(f"{s['title']}" for s in rag)
+            print(f"     {sources}")
+
         print(f"     ── 🌐 {lang_name}  ⏱ {latency}ms\n")
 
         # 记录 assistant 回复
