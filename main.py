@@ -28,16 +28,24 @@ from config import SERVER_HOST, SERVER_PORT
 
 # ─── FastAPI / SSE ──────────────────────────────────────
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 
-from core.storage import create_session, append_message, add_feedback, get_session, list_sessions, mark_handoff, get_session_status
+from core.storage import (
+    create_session, append_message, add_feedback, get_session,
+    list_sessions, mark_handoff, get_session_status,
+    delete_session, get_session_stats,
+)
+from core.knowledge_base import (
+    list_entries, get_entry, create_entry, update_entry, delete_entry,
+    build_knowledge_base, get_knowledge_count,
+)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    print(f"  🌐 跨境电商多语言售后客服  V4")
+    print(f"  🌐 跨境电商多语言售后客服  V6")
     print(f"  ───────────────────────────────")
     count = _get_kb_count()
     print(f"  📚 知识库: {count} 条规则")
@@ -48,7 +56,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="跨境电商多语言售后客服", version="4.0.0", lifespan=lifespan)
+app = FastAPI(title="跨境电商多语言售后客服", version="6.0.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -73,6 +81,29 @@ async def index():
     if not html_path.exists():
         return HTMLResponse("<h1>chat.html not found</h1>", status_code=404)
     return HTMLResponse(html_path.read_text(encoding="utf-8"))
+
+
+def _serve_admin_template(name: str) -> HTMLResponse:
+    """服务管理后台 HTML 页面"""
+    html_path = Path(f"templates/{name}.html")
+    if not html_path.exists():
+        return HTMLResponse(f"<h1>{name}.html not found</h1>", status_code=404)
+    return HTMLResponse(html_path.read_text(encoding="utf-8"))
+
+
+@app.get("/admin/dashboard", response_class=HTMLResponse)
+async def admin_dashboard():
+    return _serve_admin_template("dashboard")
+
+
+@app.get("/admin/knowledge", response_class=HTMLResponse)
+async def admin_knowledge():
+    return _serve_admin_template("knowledge")
+
+
+@app.get("/admin/handoff", response_class=HTMLResponse)
+async def admin_handoff():
+    return _serve_admin_template("handoff")
 
 
 # ─── SSE 聊天 ───────────────────────────────────────────
@@ -146,8 +177,19 @@ async def api_create_session():
 
 
 @app.get("/api/sessions")
-async def api_list_sessions(limit: int = 20):
-    return list_sessions(limit)
+async def api_list_sessions(
+    page: int = Query(1, ge=1),
+    per_page: int = Query(50, ge=1, le=200),
+    status: str = Query("all", pattern="^(all|ai|human)$"),
+    sort: str = Query("created_at", pattern="^(created_at|updated_at|message_count)$"),
+    order: str = Query("desc", pattern="^(asc|desc)$"),
+):
+    return list_sessions(page, per_page, status, sort, order)
+
+
+@app.get("/api/sessions/stats")
+async def api_sessions_stats():
+    return get_session_stats()
 
 
 @app.get("/api/session/{session_id}")
@@ -156,6 +198,14 @@ async def api_get_session(session_id: str):
     if not session:
         raise HTTPException(status_code=404, detail="会话不存在")
     return session
+
+
+@app.delete("/api/session/{session_id}")
+async def api_delete_session(session_id: str):
+    ok = delete_session(session_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="会话不存在")
+    return {"ok": True}
 
 
 @app.post("/api/handoff")
@@ -189,6 +239,81 @@ async def api_feedback(body: dict):
         return {"ok": True}
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="会话不存在")
+
+
+# ─── 知识库管理 API（V6+） ─────────────────────────────
+
+@app.get("/api/knowledge")
+async def api_list_knowledge(
+    page: int = Query(1, ge=1),
+    per_page: int = Query(50, ge=1, le=200),
+    category: str = Query("all"),
+    search: str = Query(""),
+):
+    return list_entries(page, per_page, category, search)
+
+
+@app.get("/api/knowledge/{entry_id}")
+async def api_get_knowledge(entry_id: str):
+    entry = get_entry(entry_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail="条目不存在")
+    return entry
+
+
+@app.post("/api/knowledge")
+async def api_create_knowledge(body: dict):
+    required = ("category", "title", "content")
+    for field in required:
+        if field not in body or not str(body.get(field, "")).strip():
+            raise HTTPException(status_code=400, detail=f"缺少必填字段: {field}")
+    entry_id = create_entry(body)
+    return {"ok": True, "id": entry_id}
+
+
+@app.put("/api/knowledge/{entry_id}")
+async def api_update_knowledge(entry_id: str, body: dict):
+    ok = update_entry(entry_id, body)
+    if not ok:
+        raise HTTPException(status_code=404, detail="条目不存在")
+    return {"ok": True}
+
+
+@app.delete("/api/knowledge/{entry_id}")
+async def api_delete_knowledge(entry_id: str):
+    ok = delete_entry(entry_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="条目不存在")
+    return {"ok": True}
+
+
+@app.post("/api/knowledge/rebuild")
+async def api_rebuild_knowledge():
+    build_knowledge_base()
+    count = get_knowledge_count()
+    return {"ok": True, "count": count}
+
+
+# ─── 转人工工作台 API（V6+） ───────────────────────────
+
+@app.get("/api/handoff/sessions")
+async def api_handoff_sessions():
+    """返回等待人工处理的会话列表（status=human）"""
+    result = list_sessions(per_page=200, status="human")
+    return result["sessions"]
+
+
+@app.post("/api/session/{session_id}/reply")
+async def api_agent_reply(session_id: str, body: dict):
+    """人工客服回复会话"""
+    message = body.get("message", "").strip()
+    if not message:
+        raise HTTPException(status_code=400, detail="消息不能为空")
+    try:
+        append_message(session_id, "assistant", message)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="会话不存在")
+    return {"ok": True, "session_id": session_id}
 
 
 # ─── CLI 模式（V1/V2/V3 兼容） ────────────────────────
@@ -228,11 +353,12 @@ def cli_main():
     args, _ = parser.parse_known_args()
 
     if args.history:
-        sessions = list_sessions()
+        result = list_sessions(per_page=50)
+        sessions = result["sessions"]
         if not sessions:
             print("暂无会话记录。")
             return
-        print(f"\n最近 {len(sessions)} 个会话：")
+        print(f"\n最近 {len(sessions)} 个会话 (共 {result['total']}):")
         print(f"{'ID':<14} {'时间':<26} {'消息数':<8} 反馈")
         print("-" * 60)
         for s in sessions:
@@ -280,8 +406,9 @@ def cli_main():
                 print(f"\n  📋 当前会话: {session_id}\n")
                 continue
             elif cmd == "/history":
-                sessions = list_sessions()
-                print(f"\n最近 {len(sessions)} 个会话：")
+                result = list_sessions(per_page=50)
+                sessions = result["sessions"]
+                print(f"\n最近 {len(sessions)} 个会话 (共 {result['total']}):")
                 for s in sessions:
                     print(f"  {s['session_id']}  ({s['message_count']} 条消息)")
                 print()
