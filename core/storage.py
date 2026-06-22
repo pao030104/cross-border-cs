@@ -30,6 +30,8 @@ def create_session() -> str:
         "updated_at": now,
         "messages": [],
         "feedback": [],      # 每条消息的反馈 {"msg_index": int, "rating": "good"|"bad"}
+        "status": "ai",      # V5+ 会话状态: "ai" | "human"（转人工后）
+        "handoff_at": None,  # V5+ 转人工时间
     }
     _ensure_dir()
     with _lock:
@@ -109,6 +111,45 @@ def get_session(session_id: str) -> dict | None:
             return json.load(f)
 
 
+def mark_handoff(session_id: str) -> dict | None:
+    """将会话标记为转人工状态
+
+    Args:
+        session_id: 会话 ID
+
+    Returns:
+        更新后的 session dict，会话不存在返回 None
+    """
+    path = _session_path(session_id)
+    if not path.exists():
+        return None
+
+    now = datetime.now(timezone.utc).isoformat()
+    with _lock:
+        with open(path, encoding="utf-8") as f:
+            session = json.load(f)
+
+        session["status"] = "human"
+        session["handoff_at"] = now
+        session["updated_at"] = now
+
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(session, f, ensure_ascii=False, indent=2)
+
+    return session
+
+
+def get_session_status(session_id: str) -> str:
+    """返回会话状态: 'ai' | 'human' | 'unknown'"""
+    path = _session_path(session_id)
+    if not path.exists():
+        return "unknown"
+    with _lock:
+        with open(path, encoding="utf-8") as f:
+            session = json.load(f)
+    return session.get("status", "ai")
+
+
 def list_sessions(limit: int = 20) -> list[dict]:
     """列出最近会话"""
     _ensure_dir()
@@ -127,5 +168,6 @@ def list_sessions(limit: int = 20) -> list[dict]:
                 "created_at": s["created_at"],
                 "message_count": len(s["messages"]),
                 "feedback_count": len(s["feedback"]),
+                "status": s.get("status", "ai"),
             })
     return sessions

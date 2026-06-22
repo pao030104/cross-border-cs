@@ -29,6 +29,9 @@ KNOWLEDGE_BASE_FILE = "data/knowledge_base.json"
 MOCK_ORDERS_FILE = "data/mock_orders.json"
 MOCK_TRACKING_FILE = "data/mock_tracking.json"
 
+# ─── 转人工（V5+） ───────────────────────────────────────
+HANDOFF_TRIGGER = "[HANDOFF]"          # LLM 回复中的转人工标记
+
 # ─── 售后规则（V1 硬编码在 Prompt 中） ────────────────────
 SYSTEM_PROMPT = """你是一个跨境电商售后客服助手，专门帮助卖家处理海外买家的售后问题。
 
@@ -62,4 +65,9 @@ SYSTEM_PROMPT = """你是一个跨境电商售后客服助手，专门帮助卖�
 - 超出能力范围的问题，主动提出转人工处理
 - 不要编造不存在的政策或承诺
 - 索要订单号以便查询具体信息
+
+### 转人工规则（V5+）
+- 如果你无法解决用户的问题（超出知识库范围、需要人工审核、用户情绪极度激动、涉及法律问题等），
+  调用 request_human_handoff 工具请求转接人工客服。
+- 能够解决的问题不要调用该工具。
 """

@@ -32,7 +32,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 
-from core.storage import create_session, append_message, add_feedback, get_session, list_sessions
+from core.storage import create_session, append_message, add_feedback, get_session, list_sessions, mark_handoff, get_session_status
 
 
 @asynccontextmanager
@@ -101,14 +101,30 @@ async def chat_endpoint(request: Request):
     from agent.router import chat_stream
 
     async def event_generator():
+        collected_tokens: list[str] = []
         async for event in chat_stream(user_msg, history, use_rag=True):
             if await request.is_disconnected():
                 break
-            yield f"event: {event['type']}\ndata: {json.dumps(event, ensure_ascii=False)}\n\n"
 
             # 收集 token 以保存完整的 assistant 回复
+            if event["type"] == "token":
+                collected_tokens.append(event["data"])
+            elif event["type"] == "token_clear":
+                # 转人工场景：用清理后的完整回复替代收集的 tokens
+                collected_tokens = [event["data"]]
+                yield f"event: token_clear\ndata: {json.dumps(event, ensure_ascii=False)}\n\n"
+                continue
+
+            yield f"event: {event['type']}\ndata: {json.dumps(event, ensure_ascii=False)}\n\n"
+
             if event["type"] == "done":
-                pass  # V5 再补 session 持久化
+                # 保存 assistant 回复到会话
+                full_reply = "".join(collected_tokens)
+                if full_reply:
+                    try:
+                        append_message(session_id, "assistant", full_reply)
+                    except Exception:
+                        pass
 
     return StreamingResponse(
         event_generator(),
@@ -140,6 +156,25 @@ async def api_get_session(session_id: str):
     if not session:
         raise HTTPException(status_code=404, detail="会话不存在")
     return session
+
+
+@app.post("/api/handoff")
+async def api_handoff(body: dict):
+    """将会话标记为转人工"""
+    session_id = body.get("session_id", "")
+    if not session_id:
+        return JSONResponse({"error": "session_id 不能为空"}, status_code=400)
+    session = mark_handoff(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="会话不存在")
+    return {"ok": True, "status": "transferred", "handoff_at": session.get("handoff_at")}
+
+
+@app.get("/api/session/{session_id}/status")
+async def api_session_status(session_id: str):
+    """查询会话状态: ai / human / unknown"""
+    status = get_session_status(session_id)
+    return {"session_id": session_id, "status": status}
 
 
 @app.post("/api/feedback")

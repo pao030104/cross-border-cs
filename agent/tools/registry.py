@@ -3,6 +3,7 @@
 from .order_tool import get_order_status
 from .tracking_tool import get_tracking_info
 from .refund_tool import get_refund_policy
+from .handoff_tool import request_human_handoff
 
 # ─── Tool 定义（OpenAI Function Calling 格式） ─────────────
 TOOL_DEFINITIONS = [
@@ -58,6 +59,23 @@ TOOL_DEFINITIONS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "request_human_handoff",
+            "description": "当用户的问题超出售后客服范围、需要人工审核、用户情绪极度激动或涉及法律问题时，调用此工具请求转接人工客服。仅在确实无法处理时调用。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "reason": {
+                        "type": "string",
+                        "description": "转人工的原因说明",
+                    },
+                },
+                "required": ["reason"],
+            },
+        },
+    },
 ]
 
 # ─── 名称到处理函数的映射 ───────────────────────────────
@@ -65,6 +83,7 @@ TOOL_HANDLERS = {
     "get_order_status": get_order_status,
     "get_tracking_info": get_tracking_info,
     "get_refund_policy": get_refund_policy,
+    "request_human_handoff": request_human_handoff,
 }
 
 

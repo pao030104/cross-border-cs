@@ -14,6 +14,7 @@ from config import (
     TEMPERATURE,
     MAX_TOKENS,
     TIMEOUT_SECONDS,
+    HANDOFF_TRIGGER,
 )
 from core.language import detect_language, language_name
 from core.retriever import search as kb_search
@@ -145,12 +146,17 @@ async def chat(
         })
 
         # 执行每个工具
+        handoff_flag = False
         for tc in tool_calls:
             tool_name = tc["function"]["name"]
             try:
                 tool_args = json.loads(tc["function"]["arguments"])
             except json.JSONDecodeError:
                 tool_args = {}
+
+            # V5+ 转人工工具特殊处理
+            if tool_name == "request_human_handoff":
+                handoff_flag = True
 
             tool_result = await execute_tool(tool_name, tool_args)
             tool_results.append({
@@ -163,6 +169,12 @@ async def chat(
                 "tool_call_id": tc["id"],
                 "content": tool_result,
             })
+
+        # 如果只是转人工，没有其他工具，直接返回
+        if handoff_flag and len(tool_calls) == 1 and all(tc["function"]["name"] == "request_human_handoff" for tc in tool_calls):
+            reply = "我们已收到您的请求，正在为您转接人工客服，请耐心等待。"
+            latency = int((time.monotonic() - start) * 1000)
+            return _build_result(reply, lang, lang_name, latency, rag_sources, tool_results, handoff=True)
 
         # 第二轮调用：把工具结果交给 LLM 生成最终回复
         payload["messages"] = messages
@@ -193,7 +205,13 @@ async def chat(
     # 清理无效字符（代理对等）
     reply = reply.encode("utf-8", errors="replace").decode("utf-8")
 
-    return _build_result(reply, lang, lang_name, latency, rag_sources, tool_results if tool_calls else None)
+    # V5+ 转人工检测（文本标记 + 工具调用标记）
+    reply, handoff = _check_handoff(reply)
+    if not handoff and tool_calls:
+        # 检查是否有转人工工具被调用
+        handoff = any(tc["function"]["name"] == "request_human_handoff" for tc in tool_calls)
+
+    return _build_result(reply, lang, lang_name, latency, rag_sources, tool_results if tool_calls else None, handoff)
 
 
 # ─── V4+ SSE 流式版 ──────────────────────────────────
@@ -292,12 +310,17 @@ async def chat_stream(
             ],
         })
 
+        handoff_flag = False
         for tc in tool_calls:
             tool_name = tc["function"]["name"]
             try:
                 tool_args = json.loads(tc["function"]["arguments"])
             except json.JSONDecodeError:
                 tool_args = {}
+
+            # V5+ 转人工工具
+            if tool_name == "request_human_handoff":
+                handoff_flag = True
 
             tool_result = await execute_tool(tool_name, tool_args)
             yield {"type": "tool_call", "data": {"tool_name": tool_name, "result": tool_result}}
@@ -307,6 +330,16 @@ async def chat_stream(
                 "tool_call_id": tc["id"],
                 "content": tool_result,
             })
+
+        # 纯转人工场景，不经过第二轮流式
+        if handoff_flag and len(tool_calls) == 1 and all(tc["function"]["name"] == "request_human_handoff" for tc in tool_calls):
+            yield {"type": "token", "data": "我们已收到您的请求，正在为您转接人工客服，请耐心等待。"}
+            yield {"type": "metadata", "data": {
+                "language": lang, "language_name": lang_name, "latency_ms": int((time.monotonic() - start) * 1000),
+            }}
+            yield {"type": "handoff", "data": {"suggested": True}}
+            yield {"type": "done"}
+            return
 
         # 第二轮调用前重置 payload 的 messages
         payload["messages"] = messages
@@ -362,12 +395,37 @@ async def chat_stream(
     full_reply = "".join(collected_tokens)
     full_reply = full_reply.encode("utf-8", errors="replace").decode("utf-8")
 
+    # V5+ 转人工检测（文本标记 + 工具调用标记）
+    full_reply, handoff = _check_handoff(full_reply)
+    if not handoff and tool_calls:
+        handoff = any(tc["function"]["name"] == "request_human_handoff" for tc in tool_calls)
+    if handoff:
+        yield {"type": "token_clear", "data": full_reply}
+
     yield {"type": "metadata", "data": {
         "language": lang,
         "language_name": lang_name,
         "latency_ms": total_latency,
     }}
+    if handoff:
+        yield {"type": "handoff", "data": {"suggested": True}}
     yield {"type": "done"}
+
+
+def _check_handoff(reply: str) -> tuple[str, bool]:
+    """检测回复中是否包含转人工标记，如有则移除标记
+
+    Args:
+        reply: LLM 原始回复
+
+    Returns:
+        (cleaned_reply, handoff) — cleaned_reply 是移除标记后的文本，
+        handoff 为 True 表示需要转人工
+    """
+    if HANDOFF_TRIGGER in reply:
+        cleaned = reply.replace(HANDOFF_TRIGGER, "").strip()
+        return cleaned, True
+    return reply, False
 
 
 def _build_result(
@@ -377,6 +435,7 @@ def _build_result(
     latency_ms: int,
     rag_sources: list | None,
     tool_calls: list | None,
+    handoff: bool = False,
 ) -> dict:
     """构造统一的返回字典"""
     result = {
@@ -389,6 +448,8 @@ def _build_result(
         result["rag_sources"] = rag_sources
     if tool_calls:
         result["tool_calls"] = tool_calls
+    if handoff:
+        result["handoff"] = True
     return result
 
 

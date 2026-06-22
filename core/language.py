@@ -39,6 +39,14 @@ def _has_korean(text: str) -> bool:
     return any(ord(c) in _KOREAN_RANGE for c in text)
 
 
+def _has_chinese(text: str) -> bool:
+    """粗略检测是否包含汉字（CJK 统一表意文字）"""
+    return any(
+        '一' <= c <= '鿿' or '㐀' <= c <= '䶿'
+        for c in text
+    )
+
+
 def _has_japanese(text: str) -> bool:
     """粗略检测是否包含假名"""
     return any(
@@ -74,6 +82,12 @@ def detect_language(text: str) -> str:
             return "ko"
         if _has_japanese(text):
             return "ja"
+        if _has_chinese(text):
+            return "zh"
+
+    # langdetect 有时会把中文误判为 ko/ja，用字符范围修正
+    if lang in ("ko", "ja") and _has_chinese(text) and not _has_korean(text) and not _has_japanese(text):
+        return "zh"
 
     return lang
 
