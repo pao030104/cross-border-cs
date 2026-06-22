@@ -30,17 +30,21 @@ python main.py
 
 ---
 
-## 当前版本：V2 ✅
+## 当前版本：V3 ✅
 
-**V2 核心能力**：RAG 知识库检索，告别 Prompt 硬编码。
-- ✅ ChromaDB 向量知识库（52 条售后规则）
-- ✅ 用户提问 → 语义检索 Top-3 相关规则 → LLM 参考回答
-- ✅ CLI 展示检索来源
-- ✅ 知识库可独立扩展（增删改规则无需改代码）
+**V3 核心能力**：工具调用，Agent 可查订单/物流/退款规则。
+- ✅ Function Calling 架构（OpenAI 兼容格式）
+- ✅ `get_order_status` — 查订单状态（Mock）
+- ✅ `get_tracking_info` — 查物流轨迹（Mock）
+- ✅ `get_refund_policy` — 查退款政策（按场景）
+- ✅ LLM 自主决策是否调用工具 + 多轮调用
+- ✅ CLI 展示工具调用信息
+- ✅ Mock 数据可独立扩展（增删改无需改代码）
 
 ```
-python main.py              # 启动对话（自动启用 RAG）
-python scripts/build_kb.py  # 重新构建知识库
+python main.py                        # 启动对话（自动启用 RAG + 工具）
+python scripts/seed_data.py           # 生成/刷新 Mock 订单数据
+python scripts/build_knowledge_base.py # 重新构建知识库
 ```
 
 ---
@@ -51,8 +55,8 @@ python scripts/build_kb.py  # 重新构建知识库
 |:----|:---------|:----:|
 | V0 | 可行性验证（直接对话测 LLM 多语言能力） | ✅ |
 | V1 | 命令行多语言问答原型 | ✅ |
-| V2 | +RAG 知识库（ChromaDB 检索） | ✅ 当前 |
-| V3 | +工具调用（Mock 查订单/物流/退款） | ◻️ |
+| V2 | +RAG 知识库（ChromaDB 检索） | ✅ |
+| V3 | +工具调用（Mock 查订单/物流/退款） | ✅ 当前 |
 | V4 | +前端聊天界面（SSE 流式输出） | ◻️ |
 | V5 | +生产级完善（转人工、评估看板、真实 API） | ◻️ |
 
@@ -94,7 +98,7 @@ cross-border-cs/
 ├── scripts/                     # 工具脚本
 │   ├── build_knowledge_base.py  # 构建知识库
 │   ├── test_eval.py             # 自动化评估（V1+）
-│   └── seed_data.py             # Mock 数据生成（V3+）
+│   └── seed_data.py             # Mock 数据生成（V3+ ✅）
 │
 └── docs/                        # 文档
     └── architecture.md          # 详细架构说明
@@ -119,30 +123,42 @@ cross-border-cs/
 
 ---
 
-## 架构图（V2 当前）
+## 架构图（V3 当前）
 
 ```
-┌─────────────────────────────────────┐
-│          CLI (main.py)               │
-│  while True: input() → print()      │
-└────────────┬────────────────────────┘
+┌───────────────────────────────────────┐
+│          CLI (main.py)                 │
+│  while True: input() → print()       │
+└────────────┬──────────────────────────┘
              │
              ▼
-┌─────────────────────────────────────┐
-│      agent/router.py                │
-│  1. detect_language()               │
-│  2. POST /chat/completions (LLM)    │
-│  3. return reply                    │
-└────────────┬────────────────────────┘
-             │
-             ▼
-┌─────────────────────────────────────┐
-│   LLM (Agnes AI / DeepSeek)         │
-│   SYSTEM_PROMPT 硬编码售后规则       │
-└─────────────────────────────────────┘
+┌───────────────────────────────────────┐
+│      agent/router.py                  │
+│  1. detect_language()                 │
+│  2. RAG 检索 ChromaDB（Top-3）        │
+│  3. 调 LLM（含 tools 定义）           │
+│  4. 检测 tool_calls → 执行工具        │
+│  5. 第二轮调 LLM 生成最终回复         │
+│  6. return reply                      │
+└──────┬───────────────────────┬────────┘
+       │                       │
+       ▼                       ▼
+┌──────────────┐   ┌──────────────────────┐
+│  ChromaDB    │   │   agent/tools/*      │
+│  知识库向量   │   │  order_tool.py      │
+│  52 条规则   │   │  tracking_tool.py   │
+└──────────────┘   │  refund_tool.py      │
+                    └──────────────────────┘
+       │                       │
+       └───────┬───────────────┘
+               ▼
+┌───────────────────────────────────────┐
+│   LLM (Agnes AI)                      │
+│   SYSTEM_PROMPT + RAG 上下文 + 工具结果│
+└───────────────────────────────────────┘
 ```
 
-> V2+ 架构会逐步扩展：添加 RAG 检索层、工具调用层、前端界面。
+> 架构分三层：RAG 知识层、工具调用层、LLM 推理层。LLM 自主决策是否需要调用工具获取实时数据。
 
 ---
 
@@ -172,9 +188,9 @@ cross-border-cs/
 
 ```
 V0:  项目初始化，目录骨架
-V1:  新增 agent/router.py, core/language.py, core/storage.py, main.py, config.py ← 当前
+V1:  新增 agent/router.py, core/language.py, core/storage.py, main.py, config.py
 V2:  新增 core/embedder.py, core/retriever.py, core/knowledge_base.py, data/knowledge_base.json
-V3:  新增 agent/tools/*, scripts/seed_data.py
+V3:  新增 agent/tools/*, scripts/seed_data.py, data/mock_*.json ← 当前
 V4:  新增 main.py, templates/chat.html
 V5:  新增 scripts/build_knowledge_base.py, docs/
 ```

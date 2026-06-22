@@ -15,6 +15,7 @@ from config import (
 )
 from core.language import detect_language, language_name
 from core.retriever import search as kb_search
+from agent.tools.registry import get_tool_schemas, execute_tool
 
 
 async def chat(
@@ -72,12 +73,18 @@ async def chat(
         "Authorization": f"Bearer {API_KEY}",
         "Content-Type": "application/json",
     }
+
+    # V3+ 加入工具调用
+    tools = get_tool_schemas() if use_rag else None
+
     payload = {
         "model": API_MODEL,
         "messages": messages,
         "temperature": TEMPERATURE,
         "max_tokens": MAX_TOKENS,
     }
+    if tools:
+        payload["tools"] = tools
 
     start = time.monotonic()
     try:
@@ -111,18 +118,101 @@ async def chat(
         }
 
     latency = int((time.monotonic() - start) * 1000)
-    reply = data["choices"][0]["message"]["content"]
+    message = data["choices"][0]["message"]
+
+    # ─── V3+ 工具调用处理 ─────────────────────────────
+    tool_calls = message.get("tool_calls")
+    tool_results = []
+
+    if tool_calls:
+        # 将 LLM 的工具调用请求加入 messages
+        messages.append({
+            "role": "assistant",
+            "content": message.get("content") or None,
+            "tool_calls": [
+                {
+                    "id": tc["id"],
+                    "type": "function",
+                    "function": {
+                        "name": tc["function"]["name"],
+                        "arguments": tc["function"]["arguments"],
+                    },
+                }
+                for tc in tool_calls
+            ],
+        })
+
+        # 执行每个工具
+        for tc in tool_calls:
+            tool_name = tc["function"]["name"]
+            try:
+                tool_args = json.loads(tc["function"]["arguments"])
+            except json.JSONDecodeError:
+                tool_args = {}
+
+            tool_result = await execute_tool(tool_name, tool_args)
+            tool_results.append({
+                "tool_name": tool_name,
+                "result": tool_result,
+            })
+
+            messages.append({
+                "role": "tool",
+                "tool_call_id": tc["id"],
+                "content": tool_result,
+            })
+
+        # 第二轮调用：把工具结果交给 LLM 生成最终回复
+        payload["messages"] = messages
+        # tools 已经在 payload 中，不需要再传 — 保持一致性
+        start2 = time.monotonic()
+        try:
+            async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS) as client:
+                resp2 = await client.post(url, headers=headers, json=payload)
+                resp2.raise_for_status()
+                data2 = resp2.json()
+        except httpx.TimeoutException:
+            reply = "[超时] 查询工具结果后生成回复超时，请重试。"
+            latency2 = int((time.monotonic() - start2) * 1000)
+            latency += latency2
+            return _build_result(reply, lang, lang_name, latency, rag_sources, tool_results)
+        except Exception as e:
+            reply = f"[错误] 生成回复失败: {type(e).__name__}。"
+            latency2 = int((time.monotonic() - start2) * 1000)
+            latency += latency2
+            return _build_result(reply, lang, lang_name, latency, rag_sources, tool_results)
+
+        latency2 = int((time.monotonic() - start2) * 1000)
+        latency += latency2
+        reply = data2["choices"][0]["message"]["content"]
+    else:
+        reply = message.get("content") or ""
+
     # 清理无效字符（代理对等）
     reply = reply.encode("utf-8", errors="replace").decode("utf-8")
 
+    return _build_result(reply, lang, lang_name, latency, rag_sources, tool_results if tool_calls else None)
+
+
+def _build_result(
+    reply: str,
+    lang: str,
+    lang_name: str,
+    latency_ms: int,
+    rag_sources: list | None,
+    tool_calls: list | None,
+) -> dict:
+    """构造统一的返回字典"""
     result = {
         "reply": reply,
         "language": lang,
         "language_name": lang_name,
-        "latency_ms": latency,
+        "latency_ms": latency_ms,
     }
     if rag_sources:
         result["rag_sources"] = rag_sources
+    if tool_calls:
+        result["tool_calls"] = tool_calls
     return result
 
 

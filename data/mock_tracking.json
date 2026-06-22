@@ -1,0 +1,142 @@
+{
+  "SF-1234567890": [
+    {
+      "status": "picked_up",
+      "location": "Shenzhen, China",
+      "time": "2024-06-10 14:30",
+      "description": "包裹已揽收"
+    },
+    {
+      "status": "customs_clearance",
+      "location": "Guangzhou, China",
+      "time": "2024-06-11 09:15",
+      "description": "出口海关清关中"
+    },
+    {
+      "status": "customs_passed",
+      "location": "Guangzhou, China",
+      "time": "2024-06-13 11:00",
+      "description": "海关放行，已出关"
+    },
+    {
+      "status": "in_transit",
+      "location": "In transit to destination",
+      "time": "2024-06-14 22:00",
+      "description": "航班抵达中转港"
+    },
+    {
+      "status": "in_transit",
+      "location": "Madrid, Spain",
+      "time": "2024-06-16 08:45",
+      "description": "抵达目的国，清关中"
+    }
+  ],
+  "SF-1234567891": [
+    {
+      "status": "picked_up",
+      "location": "Yiwu, China",
+      "time": "2024-05-20 10:00",
+      "description": "包裹已揽收"
+    },
+    {
+      "status": "customs_passed",
+      "location": "Shanghai, China",
+      "time": "2024-05-22 14:20",
+      "description": "海关放行"
+    },
+    {
+      "status": "in_transit",
+      "location": "Pacific Ocean",
+      "time": "2024-05-25 06:00",
+      "description": "国际运输中"
+    },
+    {
+      "status": "customs_clearance",
+      "location": "New York, USA",
+      "time": "2024-05-28 11:30",
+      "description": "进口海关清关中"
+    },
+    {
+      "status": "customs_passed",
+      "location": "New York, USA",
+      "time": "2024-05-30 16:00",
+      "description": "海关放行"
+    },
+    {
+      "status": "out_for_delivery",
+      "location": "New York, USA",
+      "time": "2024-06-05 08:00",
+      "description": "快递员派送中"
+    },
+    {
+      "status": "delivered",
+      "location": "New York, USA",
+      "time": "2024-06-05 14:30",
+      "description": "已签收"
+    }
+  ],
+  "SF-1234567893": [
+    {
+      "status": "picked_up",
+      "location": "Ningbo, China",
+      "time": "2024-05-01 16:00",
+      "description": "包裹已揽收"
+    },
+    {
+      "status": "customs_passed",
+      "location": "Ningbo, China",
+      "time": "2024-05-03 10:00",
+      "description": "海关放行"
+    },
+    {
+      "status": "in_transit",
+      "location": "Atlantic Ocean",
+      "time": "2024-05-08 12:00",
+      "description": "国际运输中"
+    },
+    {
+      "status": "out_for_delivery",
+      "location": "Paris, France",
+      "time": "2024-05-20 09:00",
+      "description": "快递员派送中"
+    },
+    {
+      "status": "delivered",
+      "location": "Paris, France",
+      "time": "2024-05-20 16:45",
+      "description": "已签收"
+    }
+  ],
+  "SF-1234567894": [
+    {
+      "status": "picked_up",
+      "location": "Shenzhen, China",
+      "time": "2024-05-15 11:00",
+      "description": "包裹已揽收"
+    },
+    {
+      "status": "customs_passed",
+      "location": "Shenzhen, China",
+      "time": "2024-05-17 09:30",
+      "description": "海关放行"
+    },
+    {
+      "status": "in_transit",
+      "location": "In transit",
+      "time": "2024-05-20 14:00",
+      "description": "国际运输中"
+    },
+    {
+      "status": "out_for_delivery",
+      "location": "São Paulo, Brazil",
+      "time": "2024-05-30 08:00",
+      "description": "快递员派送中"
+    },
+    {
+      "status": "delivered",
+      "location": "São Paulo, Brazil",
+      "time": "2024-05-30 11:20",
+      "description": "已签收"
+    }
+  ]
+}

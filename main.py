@@ -168,7 +168,14 @@ def main():
             sources = "  📚 参考: " + " | ".join(f"{s['title']}" for s in rag)
             print(f"     {sources}")
 
-        print(f"     ── 🌐 {lang_name}  ⏱ {latency}ms\n")
+        # 显示工具调用
+        tool_calls = result.get("tool_calls")
+        if tool_calls:
+            for tc in tool_calls:
+                print(f"     🔧 {tc['tool_name']} → 已查询")
+            print(f"     ── 🌐 {lang_name}  ⏱ {latency}ms (含工具调用)\n")
+        else:
+            print(f"     ── 🌐 {lang_name}  ⏱ {latency}ms\n")
 
         # 记录 assistant 回复
         append_message(session_id, "assistant", reply)
