@@ -1,7 +1,10 @@
-"""知识库管理 — 从 JSON 构建 ChromaDB 向量库"""
+﻿"""知识库管理 — 从 JSON 构建 ChromaDB 向量库"""
+
+from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import chromadb
 from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
@@ -10,14 +13,19 @@ from config import CHROMA_DIR, KNOWLEDGE_BASE_FILE
 
 # 集合名称
 COLLECTION_NAME = "after_sales_kb"
+_client: chromadb.PersistentClient | None = None
 
 
 def _get_client() -> chromadb.PersistentClient:
-    return chromadb.PersistentClient(path=CHROMA_DIR)
+    global _client
+    if _client is None:
+        _client = chromadb.PersistentClient(path=CHROMA_DIR)
+    return _client
 
 
-def _get_collection(client: chromadb.PersistentClient):
+def _get_collection():
     """获取或创建集合"""
+    client = _get_client()
     try:
         return client.get_collection(COLLECTION_NAME, embedding_function=DefaultEmbeddingFunction())
     except ValueError:
@@ -31,7 +39,7 @@ def build_knowledge_base():
         return
 
     with open(KNOWLEDGE_BASE_FILE, encoding="utf-8") as f:
-        entries = json.load(f)
+        entries: list[dict[str, Any]] = json.load(f)
 
     client = _get_client()
 
@@ -44,9 +52,9 @@ def build_knowledge_base():
 
     collection = client.create_collection(COLLECTION_NAME, embedding_function=DefaultEmbeddingFunction())
 
-    ids = []
-    documents = []
-    metadatas = []
+    ids: list[str] = []
+    documents: list[str] = []
+    metadatas: list[dict[str, str]] = []
 
     for entry in entries:
         # 用 title + content 作为检索文本，提高命中率
@@ -64,6 +72,10 @@ def build_knowledge_base():
         documents=documents,
         metadatas=metadatas,
     )
+
+    # 刷新 retriever 缓存
+    from core.retriever import reload_collection
+    reload_collection()
 
     print(f"[知识库] 构建完成: {len(entries)} 条规则, 维度 384")
 
@@ -95,12 +107,7 @@ def list_entries(
     category: str = "all",
     search: str = "",
 ) -> dict:
-    """列出知识库条目，支持分页、分类筛选和文本搜索
-
-    Returns:
-        {"entries": [...], "total": int, "page": int, "per_page": int,
-         "total_pages": int, "category_counts": {...}}
-    """
+    """列出知识库条目，支持分页、分类筛选和文本搜索"""
     entries = get_all_entries()
 
     # 分类计数（在筛选之前）
@@ -122,7 +129,6 @@ def list_entries(
             or q in e.get("content", "").lower()
         ]
 
-    # 排序：维持原有顺序
     total = len(entries)
     total_pages = max(1, (total + per_page - 1) // per_page)
     start = (page - 1) * per_page
@@ -148,14 +154,7 @@ def get_entry(entry_id: str) -> dict | None:
 
 
 def create_entry(data: dict) -> str:
-    """创建新知识库条目
-
-    Args:
-        data: {"category": str, "language": str, "title": str, "content": str}
-
-    Returns:
-        新条目的 ID
-    """
+    """创建新知识库条目，自动重建向量库"""
     entries = get_all_entries()
     entry_id = _generate_id(data.get("category", "general"), entries)
 
@@ -173,15 +172,7 @@ def create_entry(data: dict) -> str:
 
 
 def update_entry(entry_id: str, data: dict) -> bool:
-    """更新知识库条目
-
-    Args:
-        entry_id: 条目 ID
-        data: 需要更新的字段 {"title"?: str, "content"?: str, ...}
-
-    Returns:
-        True 更新成功，False 条目不存在
-    """
+    """更新知识库条目，自动重建向量库"""
     entries = get_all_entries()
     found = False
     for e in entries:
@@ -199,11 +190,7 @@ def update_entry(entry_id: str, data: dict) -> bool:
 
 
 def delete_entry(entry_id: str) -> bool:
-    """删除知识库条目
-
-    Returns:
-        True 删除成功，False 条目不存在
-    """
+    """删除知识库条目，自动重建向量库"""
     entries = get_all_entries()
     new_entries = [e for e in entries if e["id"] != entry_id]
     if len(new_entries) == len(entries):

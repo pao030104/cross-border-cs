@@ -1,4 +1,33 @@
+# Python
 __pycache__/
 *.pyc
+*.pyo
+*.egg-info/
+dist/
+*.egg
+
+# Environment
+.env
+.env.local
+.env.*
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Data (会话和向量库由 volume 持久化，不提交 git)
 data/conversations/
 data/chromadb/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Testing
+.pytest_cache/

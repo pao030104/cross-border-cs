@@ -1,10 +1,10 @@
-#!/usr/bin/env python3
-"""V4 — 跨境电商多语言售后客服 Web 服务
+﻿#!/usr/bin/env python3
+"""V6 — 跨境电商多语言售后客服 Web 服务
 
 用法:
     python main.py                  # 启动 Web 服务 (localhost:8000)
-    python main.py --port 8080      # 指定端口
-    python main.py --reload         # 热重载开发
+    python main.py --port 8080      # 自定义端口
+    python main.py --reload         # 开发热重载
     python main.py --cli            # CLI 模式（V1/V2/V3 兼容）
     python main.py --cli --session <id>  # 恢复历史会话
     python main.py --cli --history       # 查看最近会话
@@ -24,12 +24,15 @@ import argparse
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from config import SERVER_HOST, SERVER_PORT
+from config import SERVER_HOST, SERVER_PORT, logger, KNOWLEDGE_BASE_FILE, API_MODEL, API_BASE_URL
+
+# 运行时实际端口（区别于 config.SERVER_PORT 默认值，由 --port 参数覆盖）
+ACTUAL_PORT = SERVER_PORT
 
 # ─── FastAPI / SSE ──────────────────────────────────────
 
-from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from core.storage import (
@@ -39,21 +42,39 @@ from core.storage import (
 )
 from core.knowledge_base import (
     list_entries, get_entry, create_entry, update_entry, delete_entry,
-    build_knowledge_base, get_knowledge_count,
+    build_knowledge_base as api_build_kb,
+    get_knowledge_count,
 )
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """应用生命周期管理（V6+ 启动自检 + logging）"""
+    # 启动时检查并自动构建知识库
+    kb_file = Path(KNOWLEDGE_BASE_FILE)
+    kb_populated = get_knowledge_count() if kb_file.exists() else 0
+
+    if kb_populated == 0:
+        logger.info("ChromaDB 知识库为空，正在自动构建...")
+        api_build_kb()
+        kb_populated = get_knowledge_count()
+
+    if kb_populated > 0:
+        from core.retriever import reload_collection
+        reload_collection()
+        logger.info("知识库就绪: %d 条规则", kb_populated)
+
     print(f"  🌐 跨境电商多语言售后客服  V6")
     print(f"  ───────────────────────────────")
-    count = _get_kb_count()
-    print(f"  📚 知识库: {count} 条规则")
+    print(f"  📚 知识库: {kb_populated} 条规则")
     print(f"  🔧 工具:   订单 / 物流 / 退款")
-    print(f"  🚀 服务地址: http://localhost:{SERVER_PORT}")
+    print(f"  🚀 服务地址: http://localhost:{ACTUAL_PORT}")
     print(f"  ───────────────────────────────")
+    _seed_admin()
     print()
+    logger.info("服务就绪 | 地址=localhost:%d 模型=%s", ACTUAL_PORT, API_MODEL)
     yield
+    logger.info("服务关闭")
 
 
 app = FastAPI(title="跨境电商多语言售后客服", version="6.0.0", lifespan=lifespan)
@@ -65,45 +86,96 @@ app.add_middleware(
 )
 
 
-def _get_kb_count() -> int:
+# ─── 健康检查 ──────────────────────────────────────────────
+
+
+@app.get("/health")
+async def health_check():
+    """健康检查端点 — 用于容器编排/负载均衡探活"""
+    return {
+        "status": "ok",
+        "service": "cross-border-cs",
+        "version": "6.0.0",
+    }
+
+
+def _seed_admin():
+    """启动时自动创建默认管理员账号。
+    MySQL 不可用时静默跳过，不阻塞服务启动。
+    """
+    from core.database import fetchone, execute, ensure_tables
+    from core.auth import hash_password
     try:
-        from core.knowledge_base import get_knowledge_count
-        return get_knowledge_count()
+        ensure_tables()
+        admin = fetchone("SELECT id FROM users WHERE username = %s", ("admin",))
+        if admin is None:
+            execute(
+                "INSERT INTO users (id, username, password, role) VALUES (%s, %s, %s, %s)",
+                ("admin-001", "admin", hash_password("admin123"), "admin"),
+            )
+            print("  👤 管理员账号已创建: admin / admin123")
+        agent = fetchone("SELECT id FROM users WHERE username = %s", ("agent",))
+        if agent is None:
+            execute(
+                "INSERT INTO users (id, username, password, role) VALUES (%s, %s, %s, %s)",
+                ("agent-001", "agent", hash_password("agent123"), "agent"),
+            )
+            print("  👤 客服账号已创建: agent / agent123")
     except Exception:
-        return 0
+        from config import logger
+        logger.warning("MySQL 不可用，跳过管理员初始化（不影响聊天功能）")
 
 
-# ─── 页面路由 ───────────────────────────────────────────
+# ─── 认证 API ────────────────────────────────────────────
 
-@app.get("/", response_class=HTMLResponse)
-async def index():
-    html_path = Path("templates/chat.html")
-    if not html_path.exists():
-        return HTMLResponse("<h1>chat.html not found</h1>", status_code=404)
-    return HTMLResponse(html_path.read_text(encoding="utf-8"))
+from core.auth import hash_password, verify_password, create_token, get_current_user, require_role
+from pydantic import BaseModel
 
 
-def _serve_admin_template(name: str) -> HTMLResponse:
-    """服务管理后台 HTML 页面"""
-    html_path = Path(f"templates/{name}.html")
-    if not html_path.exists():
-        return HTMLResponse(f"<h1>{name}.html not found</h1>", status_code=404)
-    return HTMLResponse(html_path.read_text(encoding="utf-8"))
+class LoginBody(BaseModel):
+    username: str
+    password: str
 
 
-@app.get("/admin/dashboard", response_class=HTMLResponse)
-async def admin_dashboard():
-    return _serve_admin_template("dashboard")
+class RegisterBody(BaseModel):
+    username: str
+    password: str
+    role: str = "user"
 
 
-@app.get("/admin/knowledge", response_class=HTMLResponse)
-async def admin_knowledge():
-    return _serve_admin_template("knowledge")
+@app.post("/api/auth/login")
+async def api_login(body: LoginBody):
+    from core.database import fetchone
+    user = fetchone("SELECT id, username, password, role FROM users WHERE username = %s", (body.username,))
+    if user is None or not verify_password(body.password, user["password"]):
+        raise HTTPException(status_code=401, detail="用户名或密码错误")
+    token = create_token(user["id"], user["username"], user["role"])
+    return {
+        "token": token,
+        "user": {"id": user["id"], "username": user["username"], "role": user["role"]},
+    }
 
 
-@app.get("/admin/handoff", response_class=HTMLResponse)
-async def admin_handoff():
-    return _serve_admin_template("handoff")
+@app.post("/api/auth/register")
+async def api_register(body: RegisterBody, admin_user: dict = Depends(require_role("admin"))):
+    from core.database import fetchone, execute
+    import uuid
+    existing = fetchone("SELECT id FROM users WHERE username = %s", (body.username,))
+    if existing:
+        raise HTTPException(status_code=400, detail="用户名已存在")
+    if body.role not in ("user", "agent", "admin"):
+        raise HTTPException(status_code=400, detail="无效的角色")
+    user_id = uuid.uuid4().hex[:12]
+    execute(
+        "INSERT INTO users (id, username, password, role) VALUES (%s, %s, %s, %s)",
+        (user_id, body.username, hash_password(body.password), body.role),
+    )
+    return {"ok": True, "id": user_id, "username": body.username, "role": body.role}
+
+
+@app.get("/api/auth/me")
+async def api_auth_me(current_user: dict = Depends(get_current_user)):
+    return current_user
 
 
 # ─── SSE 聊天 ───────────────────────────────────────────
@@ -118,14 +190,12 @@ async def chat_endpoint(request: Request):
     if not user_msg:
         return JSONResponse({"error": "消息不能为空"}, status_code=400)
 
-    # 记录用户消息
     if session_id:
         try:
             append_message(session_id, "user", user_msg)
         except FileNotFoundError:
             session_id = ""
 
-    # 没有 session 就新建
     if not session_id:
         session_id = create_session()
 
@@ -137,11 +207,9 @@ async def chat_endpoint(request: Request):
             if await request.is_disconnected():
                 break
 
-            # 收集 token 以保存完整的 assistant 回复
             if event["type"] == "token":
                 collected_tokens.append(event["data"])
             elif event["type"] == "token_clear":
-                # 转人工场景：用清理后的完整回复替代收集的 tokens
                 collected_tokens = [event["data"]]
                 yield f"event: token_clear\ndata: {json.dumps(event, ensure_ascii=False)}\n\n"
                 continue
@@ -149,7 +217,6 @@ async def chat_endpoint(request: Request):
             yield f"event: {event['type']}\ndata: {json.dumps(event, ensure_ascii=False)}\n\n"
 
             if event["type"] == "done":
-                # 保存 assistant 回复到会话
                 full_reply = "".join(collected_tokens)
                 if full_reply:
                     try:
@@ -210,7 +277,6 @@ async def api_delete_session(session_id: str):
 
 @app.post("/api/handoff")
 async def api_handoff(body: dict):
-    """将会话标记为转人工"""
     session_id = body.get("session_id", "")
     if not session_id:
         return JSONResponse({"error": "session_id 不能为空"}, status_code=400)
@@ -222,7 +288,6 @@ async def api_handoff(body: dict):
 
 @app.get("/api/session/{session_id}/status")
 async def api_session_status(session_id: str):
-    """查询会话状态: ai / human / unknown"""
     status = get_session_status(session_id)
     return {"session_id": session_id, "status": status}
 
@@ -241,7 +306,7 @@ async def api_feedback(body: dict):
         raise HTTPException(status_code=404, detail="会话不存在")
 
 
-# ─── 知识库管理 API（V6+） ─────────────────────────────
+# ─── 知识库管理 API ─────────────────────────────
 
 @app.get("/api/knowledge")
 async def api_list_knowledge(
@@ -289,23 +354,21 @@ async def api_delete_knowledge(entry_id: str):
 
 @app.post("/api/knowledge/rebuild")
 async def api_rebuild_knowledge():
-    build_knowledge_base()
+    api_build_kb()
     count = get_knowledge_count()
     return {"ok": True, "count": count}
 
 
-# ─── 转人工工作台 API（V6+） ───────────────────────────
+# ─── 转人工工作台 API ───────────────────────────
 
 @app.get("/api/handoff/sessions")
 async def api_handoff_sessions():
-    """返回等待人工处理的会话列表（status=human）"""
     result = list_sessions(per_page=200, status="human")
     return result["sessions"]
 
 
 @app.post("/api/session/{session_id}/reply")
 async def api_agent_reply(session_id: str, body: dict):
-    """人工客服回复会话"""
     message = body.get("message", "").strip()
     if not message:
         raise HTTPException(status_code=400, detail="消息不能为空")
@@ -325,7 +388,7 @@ from core.language import language_name as lang_name_func
 def print_header():
     print()
     print("=" * 60)
-    print("  🌐 跨境电商多语言售后客服  V4 (CLI 模式)")
+    print("  🌐 跨境电商多语言售后客服  V6 (CLI 模式)")
     print("=" * 60)
     print("  输入你的问题（多语言支持）")
     print("  输入 /help  查看命令列表")
@@ -436,10 +499,7 @@ def cli_main():
 
         append_message(session_id, "user", user_input)
 
-        openai_history = [
-            {"role": m["role"], "content": m["content"]}
-            for m in history
-        ]
+        openai_history = [{"role": m["role"], "content": m["content"]} for m in history]
 
         print(f"  🤖  ", end="", flush=True)
         result = chat_sync(user_input, openai_history, use_rag=True)
@@ -459,7 +519,7 @@ def cli_main():
         tool_calls = result.get("tool_calls")
         if tool_calls:
             for tc in tool_calls:
-                print(f"     🔧 {tc['tool_name']} → 已查询")
+                print(f"     🔧 {tc['tool_name']} -> 已查询")
             print(f"     ── 🌐 {lang_name}  ⏱ {latency}ms (含工具调用)\n")
         else:
             print(f"     ── 🌐 {lang_name}  ⏱ {latency}ms\n")
@@ -486,13 +546,10 @@ def main():
         cli_main()
         return
 
+    global ACTUAL_PORT
+    ACTUAL_PORT = args.port
     import uvicorn
-    uvicorn.run(
-        "main:app",
-        host=SERVER_HOST,
-        port=args.port,
-        reload=args.reload,
-    )
+    uvicorn.run("main:app", host=SERVER_HOST, port=args.port, reload=args.reload)
 
 
 if __name__ == "__main__":

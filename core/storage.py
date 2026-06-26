@@ -1,13 +1,11 @@
-"""对话记录存储 — JSON 文件，每个会话一条记录"""
-
-import json
+﻿import json
 import os
 import uuid
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from threading import Lock
 
-from config import CONVERSATIONS_DIR
+from config import CONVERSATIONS_DIR, logger
 from core.language import detect_language
 
 _lock = Lock()
@@ -21,6 +19,11 @@ def _session_path(session_id: str) -> Path:
     return Path(CONVERSATIONS_DIR) / f"{session_id}.json"
 
 
+def _clean_content(text: str) -> str:
+    """清理文本中的无效字符（如代理对代理字符）"""
+    return text.encode("utf-8", errors="replace").decode("utf-8")
+
+
 def create_session() -> str:
     """创建新会话，返回 session_id"""
     session_id = uuid.uuid4().hex[:12]
@@ -30,20 +33,21 @@ def create_session() -> str:
         "created_at": now,
         "updated_at": now,
         "messages": [],
-        "feedback": [],      # 每条消息的反馈 {"msg_index": int, "rating": "good"|"bad"}
-        "language": "",      # V6+ 第一条用户消息的语言，统计用
-        "status": "ai",      # V5+ 会话状态: "ai" | "human"（转人工后）
-        "handoff_at": None,  # V5+ 转人工时间
+        "feedback": [],
+        "language": "",
+        "status": "ai",
+        "handoff_at": None,
     }
     _ensure_dir()
     with _lock:
         with open(_session_path(session_id), "w", encoding="utf-8") as f:
             json.dump(session, f, ensure_ascii=False, indent=2)
+    logger.debug("会话已创建: %s", session_id)
     return session_id
 
 
 def append_message(session_id: str, role: str, content: str):
-    """追加一条消息
+    """追加一条消息到会话
 
     Args:
         session_id: 会话 ID
@@ -52,16 +56,16 @@ def append_message(session_id: str, role: str, content: str):
     """
     path = _session_path(session_id)
     if not path.exists():
+        logger.warning("会话不存在: %s", session_id)
         raise FileNotFoundError(f"会话不存在: {session_id}")
 
-    # 清理内容中的无效字符
     content = _clean_content(content)
 
     with _lock:
         with open(path, encoding="utf-8") as f:
             session = json.load(f)
 
-        # V6+ 第一条用户消息自动检测语言
+        # 第一条用户消息自动检测语言
         if role == "user" and not session.get("language"):
             session["language"] = detect_language(content)
 
@@ -75,36 +79,28 @@ def append_message(session_id: str, role: str, content: str):
         with open(path, "w", encoding="utf-8") as f:
             json.dump(session, f, ensure_ascii=False, indent=2)
 
-
-def _clean_content(text: str) -> str:
-    """清理文本中的无效字符（如代理对代理字符）"""
-    return text.encode("utf-8", errors="replace").decode("utf-8")
+    logger.debug("消息已追加: %s/%s (%d chars)", session_id, role, len(content))
 
 
 def add_feedback(session_id: str, msg_index: int, rating: str):
-    """为某条回复添加反馈
-
-    Args:
-        session_id: 会话 ID
-        msg_index: 消息在 messages 列表中的索引
-        rating: "good" 或 "bad"
-    """
+    """为某条回复添加反馈"""
     path = _session_path(session_id)
     if not path.exists():
+        logger.warning("反馈失败: 会话不存在 %s", session_id)
         raise FileNotFoundError(f"会话不存在: {session_id}")
 
     with _lock:
         with open(path, encoding="utf-8") as f:
             session = json.load(f)
-
         session["feedback"].append({
             "msg_index": msg_index,
             "rating": rating,
             "timestamp": datetime.now(timezone.utc).isoformat(),
         })
-
         with open(path, "w", encoding="utf-8") as f:
             json.dump(session, f, ensure_ascii=False, indent=2)
+
+    logger.info("反馈已记录: %s msg=%d rating=%s", session_id, msg_index, rating)
 
 
 def get_session(session_id: str) -> dict | None:
@@ -118,14 +114,7 @@ def get_session(session_id: str) -> dict | None:
 
 
 def mark_handoff(session_id: str) -> dict | None:
-    """将会话标记为转人工状态
-
-    Args:
-        session_id: 会话 ID
-
-    Returns:
-        更新后的 session dict，会话不存在返回 None
-    """
+    """将会话标记为转人工状态"""
     path = _session_path(session_id)
     if not path.exists():
         return None
@@ -134,14 +123,13 @@ def mark_handoff(session_id: str) -> dict | None:
     with _lock:
         with open(path, encoding="utf-8") as f:
             session = json.load(f)
-
         session["status"] = "human"
         session["handoff_at"] = now
         session["updated_at"] = now
-
         with open(path, "w", encoding="utf-8") as f:
             json.dump(session, f, ensure_ascii=False, indent=2)
 
+    logger.info("会话已转人工: %s", session_id)
     return session
 
 
@@ -163,22 +151,9 @@ def list_sessions(
     sort: str = "created_at",
     order: str = "desc",
 ) -> dict:
-    """列出会话，支持分页、筛选和排序
-
-    Args:
-        page: 页码（从 1 开始）
-        per_page: 每页条数（最大 200）
-        status: 筛选 "all" | "ai" | "human"
-        sort: 排序字段 "created_at" | "updated_at" | "message_count"
-        order: "asc" | "desc"
-
-    Returns:
-        {"sessions": [...], "total": int, "page": int,
-         "per_page": int, "total_pages": int}
-    """
+    """列出会话，支持分页、筛选和排序"""
     _ensure_dir()
 
-    # 读取所有会话文件
     all_files = sorted(
         Path(CONVERSATIONS_DIR).glob("*.json"),
         key=os.path.getmtime,
@@ -219,10 +194,9 @@ def list_sessions(
     total_pages = max(1, (total + per_page - 1) // per_page)
     start = (page - 1) * per_page
     end = start + per_page
-    page_sessions = all_sessions[start:end]
 
     return {
-        "sessions": page_sessions,
+        "sessions": all_sessions[start:end],
         "total": total,
         "page": page,
         "per_page": per_page,
@@ -231,37 +205,18 @@ def list_sessions(
 
 
 def delete_session(session_id: str) -> bool:
-    """删除会话文件
-
-    Returns:
-        True 删除成功，False 会话不存在
-    """
+    """删除会话文件"""
     path = _session_path(session_id)
     if not path.exists():
         return False
     with _lock:
         path.unlink()
+    logger.info("会话已删除: %s", session_id)
     return True
 
 
 def get_session_stats() -> dict:
-    """聚合所有会话的统计信息
-
-    Returns:
-        {
-            "total_sessions": int,
-            "total_messages": int,
-            "feedback_good": int,
-            "feedback_bad": int,
-            "satisfaction_rate": float,
-            "handoff_count": int,
-            "handoff_rate": float,
-            "language_distribution": dict,
-            "avg_response_time_ms": float,
-            "sessions_today": int,
-            "sessions_this_week": int,
-        }
-    """
+    """聚合所有会话的统计信息"""
     _ensure_dir()
 
     files = list(Path(CONVERSATIONS_DIR).glob("*.json"))
@@ -289,7 +244,6 @@ def get_session_stats() -> dict:
         msgs = s.get("messages", [])
         total_messages += len(msgs)
 
-        # 反馈计数
         feedback = s.get("feedback", [])
         for fb in feedback:
             if fb.get("rating") == "good":
@@ -297,11 +251,9 @@ def get_session_stats() -> dict:
             elif fb.get("rating") == "bad":
                 feedback_bad += 1
 
-        # 转人工
         if s.get("status") == "human":
             handoff_count += 1
 
-        # 时间统计
         try:
             created = datetime.fromisoformat(s["created_at"])
             if created >= today_start:
@@ -311,12 +263,10 @@ def get_session_stats() -> dict:
         except (ValueError, KeyError):
             pass
 
-        # 语言分布
         lang = s.get("language", "")
         if lang:
             language_counts[lang] = language_counts.get(lang, 0) + 1
         else:
-            # 从第一条用户消息中检测
             for msg in msgs:
                 if msg["role"] == "user":
                     detected = detect_language(msg["content"])
@@ -324,7 +274,6 @@ def get_session_stats() -> dict:
                         language_counts[detected] = language_counts.get(detected, 0) + 1
                     break
 
-        # 平均响应时间
         for i in range(1, len(msgs)):
             if msgs[i - 1]["role"] == "user" and msgs[i]["role"] == "assistant":
                 try:

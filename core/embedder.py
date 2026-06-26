@@ -1,4 +1,6 @@
-"""文本向量化 — 使用 ChromaDB 默认嵌入模型（all-MiniLM-L6-v2）"""
+﻿"""文本向量化 — 使用 ChromaDB 默认嵌入模型（all-MiniLM-L6-v2）"""
+
+from __future__ import annotations
 
 from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 

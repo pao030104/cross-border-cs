@@ -1,12 +1,16 @@
-"""语言检测 — 判断买家输入的语言"""
+﻿"""语言检测 — 判断买家输入的语言"""
+
+from __future__ import annotations
+
+from typing import Final
 
 from langdetect import detect, DetectorFactory, LangDetectException
 
 # 保证结果可复现
 DetectorFactory.seed = 42
 
-# ISO 代码 → 可读名称
-LANGUAGE_NAMES = {
+# ISO 代码 -> 可读名称
+LANGUAGE_NAMES: Final[dict[str, str]] = {
     "zh": "中文",
     "en": "English",
     "es": "Español",
@@ -28,10 +32,10 @@ LANGUAGE_NAMES = {
 }
 
 # 常见韩语特有字符范围
-_KOREAN_RANGE = set(range(ord("가"), ord("힣") + 1))
+_KOREAN_RANGE: Final[set[int]] = set(range(ord("가"), ord("힣") + 1))
 # 常见日语特有字符范围（平假名、片假名）
-_JAPANESE_HIRAGANA = set(range(ord("ぁ"), ord("ゟ") + 1))
-_JAPANESE_KATAKANA = set(range(ord("ァ"), ord("ヿ") + 1))
+_JAPANESE_HIRAGANA: Final[set[int]] = set(range(ord("ぁ"), ord("ゟ") + 1))
+_JAPANESE_KATAKANA: Final[set[int]] = set(range(ord("ァ"), ord("ヿ") + 1))
 
 
 def _has_korean(text: str) -> bool:
@@ -41,10 +45,7 @@ def _has_korean(text: str) -> bool:
 
 def _has_chinese(text: str) -> bool:
     """粗略检测是否包含汉字（CJK 统一表意文字）"""
-    return any(
-        '一' <= c <= '鿿' or '㐀' <= c <= '䶿'
-        for c in text
-    )
+    return any("一" <= c <= "鿿" or "㐀" <= c <= "䶿" for c in text)
 
 
 def _has_japanese(text: str) -> bool:
@@ -69,8 +70,12 @@ def detect_language(text: str) -> str:
 
     text = text.strip()
 
+    # 短文本（<= 5 字符）且为纯 ASCII -> 默认英语
+    # langdetect 对短文本极不准确（如 "Hello" → fi）
+    if len(text) <= 5 and all(ord(c) < 128 for c in text):
+        return "en"
+
     # 先做字符范围检测（langdetect 对短文本可能不准确）
-    # 只有 langdetect 返回 "ja" 或 "ko" 时才信任，否则覆盖
     try:
         lang = detect(text)
     except LangDetectException:
@@ -89,11 +94,16 @@ def detect_language(text: str) -> str:
     if lang in ("ko", "ja") and _has_chinese(text) and not _has_korean(text) and not _has_japanese(text):
         return "zh"
 
-    return lang
+    # 标准化语言代码：zh-cn/zh-tw/zh-hk → zh
+    base = lang.split("-")[0]
+    return base
 
 
 def language_name(code: str) -> str:
     """返回语言代码的可读名称"""
-    # 处理 "zh-cn" → "zh" 这类变体
+    # 处理 "zh-cn" -> "zh" 这类变体
     base = code.split("-")[0] if "-" in code else code
-    return LANGUAGE_NAMES.get(code, LANGUAGE_NAMES.get(base, code))
+    name = LANGUAGE_NAMES.get(code)
+    if name:
+        return name
+    return LANGUAGE_NAMES.get(base, code)

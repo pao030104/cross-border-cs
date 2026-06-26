@@ -1,0 +1,77 @@
+version: "3.8"
+
+# ============================================================
+# 跨境电商多语言售后客服 — Docker Compose 一键启动
+#
+# 用法:
+#   docker compose up -d
+#   docker compose logs -f
+#   docker compose down
+#
+# 环境变量（可选，不设则使用默认值）:
+#   CS_API_KEY              LLM API Key（必填）
+#   CS_API_BASE             LLM API 地址
+#   CS_API_MODEL            模型名称
+#   CS_JWT_SECRET           JWT 密钥（建议修改）
+#   CS_DB_PASSWORD          MySQL root 密码
+# ============================================================
+
+services:
+  # ─── Web 服务 ──────────────────────────────────────────
+  web:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - CS_DB_HOST=db
+      - CS_DB_PORT=3306
+      - CS_DB_USER=root
+      - CS_DB_PASSWORD=${CS_DB_PASSWORD:-root}
+      - CS_DB_NAME=cs_kf
+      - CS_API_KEY=${CS_API_KEY:?请设置 CS_API_KEY 环境变量}
+      - CS_API_BASE=${CS_API_BASE:-https://apihub.agnes-ai.com/v1}
+      - CS_API_MODEL=${CS_API_MODEL:-agnes-2.0-flash}
+      - CS_JWT_SECRET=${CS_JWT_SECRET:-change-me-in-production}
+    volumes:
+      - conversations_data:/app/data/conversations
+      - chromadb_data:/app/data/chromadb
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ─── MySQL ─────────────────────────────────────────────
+  db:
+    image: mysql:8.0
+    environment:
+      - MYSQL_ROOT_PASSWORD=${CS_DB_PASSWORD:-root}
+      - MYSQL_DATABASE=cs_kf
+      - MYSQL_CHARACTER_SET_SERVER=utf8mb4
+      - MYSQL_COLLATION_SERVER=utf8mb4_unicode_ci
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./init.sql:/docker-entrypoint-initdb.d/01-init.sql
+    ports:
+      - "3307:3306"  # 避免与本地 MySQL 3306 冲突
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mysqladmin",
+          "ping",
+          "-h",
+          "localhost",
+          "-u",
+          "root",
+          "-p${CS_DB_PASSWORD:-root}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+volumes:
+  conversations_data:
+  chromadb_data:
+  mysql_data:

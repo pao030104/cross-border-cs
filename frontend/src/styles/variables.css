@@ -1,0 +1,68 @@
+/* ── Design Tokens ──────────────────────── */
+:root {
+  /* Colors */
+  --primary: #4f6ef7;
+  --primary-hover: #3b5de7;
+  --primary-light: #eef1ff;
+  --bg: #f0f2f5;
+  --surface: #ffffff;
+  --surface-hover: #f5f6fa;
+  --sidebar-bg: #1e1e2e;
+  --sidebar-hover: #2a2a3e;
+  --sidebar-active: #4f6ef7;
+  --text: #1a1a2e;
+  --text-secondary: #6b7280;
+  --text-light: #9ca3af;
+  --text-sidebar: #cdd0d8;
+  --border: #e5e7eb;
+  --shadow: 0 1px 3px rgba(0,0,0,.08);
+  --shadow-lg: 0 4px 20px rgba(0,0,0,.1);
+  --radius: 10px;
+  --radius-sm: 6px;
+  --green: #10b981;
+  --red: #ef4444;
+  --amber: #f59e0b;
+  --blue: #3b82f6;
+
+  /* Layout */
+  --sidebar-w: 220px;
+  --header-h: 0px;
+
+  /* Font */
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  color: var(--text);
+}
+
+/* ── Dark Mode ──────────────────────────── */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111827;
+    --surface: #1f2937;
+    --surface-hover: #1a2332;
+    --sidebar-bg: #0f0f1a;
+    --sidebar-hover: #1a1a2e;
+    --text: #f3f4f6;
+    --text-secondary: #9ca3af;
+    --text-light: #6b7280;
+    --border: #374151;
+    --shadow: 0 1px 3px rgba(0,0,0,.3);
+    --shadow-lg: 0 4px 20px rgba(0,0,0,.4);
+    --primary-light: #1e2a4a;
+  }
+}
+
+/* ── Reset ──────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body { background: var(--bg); }
+#app { height: 100%; }
+a { text-decoration: none; color: inherit; }
+button { cursor: pointer; font-family: inherit; }
+input, textarea, select { font-family: inherit; }
+
+/* ── Scrollbar ──────────────────────────── */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-light); }

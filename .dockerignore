@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.env
+*.egg-info/
+
+# Git
+.git/
+.gitignore
+
+# Data（挂载 volume，不打包进镜像）
+data/conversations/
+data/chromadb/
+
+# Frontend (src 源码在构建阶段才拷贝)
+frontend/node_modules/
+frontend/src/
+frontend/public/
+frontend/package*.json
+frontend/vite.config.js
+frontend/index.html
+
+# Tests（不放入生产镜像）
+tests/
+pytest.ini
+
+# Docs
+*.md
+README.md
+
+# IDE
+.idea/
+.vscode/
+*.swp
